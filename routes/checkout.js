@@ -144,9 +144,9 @@ router.post('/', async (req, res, next) => {
     }
 
     const messages = {
-      PAID: '感謝 ${cleanNickname} 誠實結帳 $${paidAmount}！',
-      STOLEN: '驚險得手！${cleanNickname} 帶走了價值 $${subtotal} 的商品。',
-      CAUGHT: '警報響起！${cleanNickname} 當場被捕，罰款 $${fineAmount}，商品已沒收。',
+      PAID: `感謝 ${cleanNickname} 誠實結帳 $${paidAmount}！`,
+      STOLEN: `驚險得手！${cleanNickname} 帶走了價值 $${subtotal} 的商品。`,
+      CAUGHT: `警報響起！${cleanNickname} 當場被捕，罰款 $${fineAmount}，商品已沒收。`,
     };
 
     res.status(201).json({

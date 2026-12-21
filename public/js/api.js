@@ -34,6 +34,26 @@ export function fetchProducts({ category = 'ALL', q = '', sort = '' } = {}) {
   return request(`/api/products${query ? `?${query}` : ''}`);
 }
 
+export function createProduct(payload) {
+  return request('/api/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateProduct(id, payload) {
+  return request(`/api/products/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteProduct(id) {
+  return request(`/api/products/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
 export function submitCheckout({ nickname, action, items }) {
   return request('/api/checkout', {
     method: 'POST',

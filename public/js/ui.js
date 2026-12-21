@@ -40,6 +40,13 @@ export function renderCategoryOptions(selectEl, categories, currentValue) {
   selectEl.innerHTML = options.join('');
 }
 
+export function renderCategoryDatalist(datalistEl, categories) {
+  if (!datalistEl) return;
+  datalistEl.innerHTML = categories
+    .map((cat) => `<option value="${escapeHtml(cat)}"></option>`)
+    .join('');
+}
+
 export function renderProducts(gridEl, countEl, products, cartQtyMap) {
   countEl.textContent = `共 ${products.length} 項商品`;
 
@@ -130,6 +137,12 @@ export function renderCart(elements, summary) {
       `;
     })
     .join('');
+}
+
+export function renderMobileCartBar({ countEl, subtotalEl }, summary) {
+  if (!countEl || !subtotalEl) return;
+  countEl.textContent = `(${summary.totalQty} 件)`;
+  subtotalEl.textContent = formatMoney(summary.subtotal);
 }
 
 export function renderCatchRate(slotEl, summary) {
@@ -381,6 +394,53 @@ export function renderLogs(tbodyEl, countEl, logs) {
           <td class="action-cell nowrap">
             <button type="button" class="btn-ghost btn-xs" data-edit-note-id="${id}">備註</button>
             <button type="button" class="btn-ghost btn-xs btn-danger-ghost" data-delete-log-id="${id}">銷案</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+export function renderAdminProducts(tbodyEl, countEl, products, editingId) {
+  if (!tbodyEl || !countEl) return;
+  countEl.textContent = `共 ${products.length} 項商品`;
+
+  if (products.length === 0) {
+    tbodyEl.innerHTML = '<tr><td colspan="7" class="empty-cell">目前沒有商品，請從上方表單上架。</td></tr>';
+    return;
+  }
+
+  tbodyEl.innerHTML = products
+    .map((p) => {
+      const id = escapeHtml(p._id);
+      const isEditing = p._id === editingId;
+      const riskPct = Math.round(p.risk * 100);
+      const riskClass = getRiskClass(p.risk);
+      const stockBadge =
+        p.stock === 0
+          ? '<span class="stock-pill stock-zero">售完 (0)</span>'
+          : p.stock <= 2
+            ? `<span class="stock-pill stock-low">${p.stock} 件</span>`
+            : `<span class="stock-pill">${p.stock} 件</span>`;
+
+      return `
+        <tr class="${isEditing ? 'row-editing' : ''}">
+          <td class="admin-emoji-cell">${escapeHtml(p.image || '📦')}</td>
+          <td class="nowrap">
+            <strong>${escapeHtml(p.name)}</strong>
+            ${isEditing ? '<span class="editing-tag">編輯中</span>' : ''}
+          </td>
+          <td class="nowrap"><span class="category-tag">${escapeHtml(p.category)}</span></td>
+          <td class="nowrap"><strong>${formatMoney(p.price)}</strong></td>
+          <td class="nowrap">${stockBadge}</td>
+          <td class="nowrap">
+            <span class="${riskClass}-text"><strong>${riskPct}%</strong></span>
+            <span class="muted-cell">(${Number(p.risk).toFixed(2)})</span>
+          </td>
+          <td class="action-cell nowrap">
+            <button type="button" class="btn-ghost btn-xs btn-restock-ghost" data-restock-id="${id}">+5 補貨</button>
+            <button type="button" class="btn-ghost btn-xs" data-edit-product-id="${id}">編輯</button>
+            <button type="button" class="btn-ghost btn-xs btn-danger-ghost" data-delete-product-id="${id}">下架</button>
           </td>
         </tr>
       `;
