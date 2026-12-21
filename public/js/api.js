@@ -33,3 +33,10 @@ export function fetchProducts({ category = 'ALL', q = '', sort = '' } = {}) {
   const query = params.toString();
   return request(`/api/products${query ? `?${query}` : ''}`);
 }
+
+export function submitCheckout({ nickname, action, items }) {
+  return request('/api/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ nickname, action, items }),
+  });
+}
