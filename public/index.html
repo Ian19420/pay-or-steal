@@ -66,10 +66,18 @@
           <div id="product-grid" class="product-grid"></div>
         </div>
 
-        <aside class="cart-panel" aria-label="購物車">
+        <aside id="cart-panel" class="cart-panel" aria-label="購物車">
           <div class="cart-header">
             <h2>購物車 <small id="cart-count-text">(0 件)</small></h2>
-            <button type="button" id="clear-cart-btn" class="btn-ghost" disabled>清空</button>
+            <div class="cart-header-actions">
+              <button type="button" id="clear-cart-btn" class="btn-ghost" disabled>清空</button>
+              <button
+                type="button"
+                id="close-cart-btn"
+                class="btn-ghost cart-close-btn"
+                aria-label="關閉購物車"
+              >✕</button>
+            </div>
           </div>
 
           <div id="cart-items" class="cart-items">
@@ -91,12 +99,19 @@
           </div>
         </aside>
       </div>
+
+      <div id="cart-backdrop" class="cart-backdrop" aria-hidden="true"></div>
+      <div id="mobile-cart-bar" class="mobile-cart-bar">
+        <div class="mobile-cart-info">
+          <span class="mobile-cart-title">購物車 <strong id="mobile-cart-count">(0 件)</strong></span>
+          <strong id="mobile-cart-subtotal" class="mobile-cart-subtotal">$0</strong>
+        </div>
+        <button type="button" id="open-cart-btn" class="btn btn-primary mobile-cart-btn">查看購物車</button>
+      </div>
     </section>
 
-    <!-- 通緝榜與交易紀錄頁（PR #3） -->
     <section id="view-leaderboard" class="view-section">
       <div class="stack-lg">
-        <!-- 統計卡片 -->
         <div class="stats-grid">
           <article class="stat-card stat-amber">
             <span class="stat-label">🕶️ 最狂大盜</span>
@@ -115,7 +130,6 @@
           </article>
         </div>
 
-        <!-- 通緝榜 -->
         <div class="panel-card">
           <div class="panel-header">
             <div>
@@ -151,7 +165,6 @@
           </div>
         </div>
 
-        <!-- 交易與案底紀錄 -->
         <div class="panel-card">
           <div class="panel-header">
             <div>
@@ -198,11 +211,184 @@
       </div>
     </section>
 
-    <!-- 預留給 PR #4 -->
     <section id="view-admin" class="view-section">
-      <div class="placeholder-card">
-        <h2>店長後台管理</h2>
-        <p>將於下一階段（PR #4）串接商品新增、補貨、編輯與下架。</p>
+      <div class="stack-lg">
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 id="admin-form-title">新增商品</h2>
+              <p class="panel-sub">支援 HTML5 表單驗證與後端型別檢查；Demo 前可在終端機執行 <code>npm run seed</code> 重置預設資料</p>
+            </div>
+            <button type="button" id="admin-cancel-edit" class="btn-ghost hidden">取消編輯</button>
+          </div>
+
+          <form id="admin-product-form" class="admin-form">
+            <div class="admin-form-grid">
+              <div class="form-field">
+                <label class="field-label" for="prod-name">
+                  <span>商品名稱 *</span>
+                  <span class="field-hint">1–40 字</span>
+                </label>
+                <input
+                  id="prod-name"
+                  name="name"
+                  type="text"
+                  class="form-input"
+                  required
+                  maxlength="40"
+                  placeholder="例如：洋芋片家庭號"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="field-label" for="prod-category">
+                  <span>商品分類 *</span>
+                  <span class="field-hint">可選或自訂</span>
+                </label>
+                <input
+                  id="prod-category"
+                  name="category"
+                  type="text"
+                  class="form-input"
+                  list="category-datalist"
+                  required
+                  maxlength="20"
+                  placeholder="食品 / 飲料 / 日用 / 3C"
+                  autocomplete="off"
+                />
+                <datalist id="category-datalist"></datalist>
+              </div>
+
+              <div class="form-field">
+                <label class="field-label" for="prod-price">
+                  <span>單價 (NT$) *</span>
+                  <span class="field-hint">大於 0</span>
+                </label>
+                <input
+                  id="prod-price"
+                  name="price"
+                  type="number"
+                  class="form-input"
+                  required
+                  min="1"
+                  max="999999"
+                  step="1"
+                  placeholder="100"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="field-label" for="prod-stock">
+                  <span>庫存數量 *</span>
+                  <span class="field-hint">≥ 0 整數</span>
+                </label>
+                <input
+                  id="prod-stock"
+                  name="stock"
+                  type="number"
+                  class="form-input"
+                  required
+                  min="0"
+                  max="9999"
+                  step="1"
+                  placeholder="10"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="field-label" for="prod-risk">
+                  <span>防盜風險 *</span>
+                  <span id="prod-risk-preview" class="field-hint">目前：30%</span>
+                </label>
+                <input
+                  id="prod-risk"
+                  name="risk"
+                  type="number"
+                  class="form-input"
+                  required
+                  min="0.1"
+                  max="0.9"
+                  step="0.01"
+                  value="0.3"
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="field-label" for="prod-image">
+                  <span>商品圖示</span>
+                  <span class="field-hint">預設 📦</span>
+                </label>
+                <input
+                  id="prod-image"
+                  name="image"
+                  type="text"
+                  class="form-input emoji-input"
+                  maxlength="8"
+                  value="📦"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+
+            <div class="emoji-picker-row">
+              <span class="emoji-picker-label">快速選圖：</span>
+              <div id="emoji-picker" class="emoji-picker" role="group" aria-label="快速選擇商品圖示">
+                <button type="button" class="emoji-btn" data-emoji="🍜">🍜</button>
+                <button type="button" class="emoji-btn" data-emoji="☕">☕</button>
+                <button type="button" class="emoji-btn" data-emoji="⚡">⚡</button>
+                <button type="button" class="emoji-btn" data-emoji="🧻">🧻</button>
+                <button type="button" class="emoji-btn" data-emoji="🔋">🔋</button>
+                <button type="button" class="emoji-btn" data-emoji="🎧">🎧</button>
+                <button type="button" class="emoji-btn" data-emoji="⌨️">⌨️</button>
+                <button type="button" class="emoji-btn" data-emoji="🖥️">🖥️</button>
+                <button type="button" class="emoji-btn" data-emoji="💎">💎</button>
+                <button type="button" class="emoji-btn" data-emoji="🎮">🎮</button>
+                <button type="button" class="emoji-btn" data-emoji="🍔">🍔</button>
+                <button type="button" class="emoji-btn" data-emoji="🧃">🧃</button>
+              </div>
+            </div>
+
+            <p id="admin-form-error" class="form-error hidden" role="alert"></p>
+
+            <div class="form-actions">
+              <button type="button" id="admin-reset-btn" class="btn btn-secondary">清空表單</button>
+              <button type="submit" id="admin-submit-btn" class="btn btn-primary">上架商品</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>商品庫存管理</h2>
+              <p class="panel-sub">異動後會即時同步至商店頁與購物車庫存檢查</p>
+            </div>
+            <div class="panel-controls">
+              <span id="admin-product-count" class="count-label">載入中...</span>
+              <button type="button" id="btn-refresh-admin" class="btn-ghost">重新整理</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>圖示</th>
+                  <th>商品名稱</th>
+                  <th>分類</th>
+                  <th>單價</th>
+                  <th>庫存</th>
+                  <th>防盜風險</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="admin-tbody">
+                <tr><td colspan="7" class="empty-cell">載入中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
   </main>
