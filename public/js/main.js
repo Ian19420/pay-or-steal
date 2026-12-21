@@ -1,4 +1,11 @@
-import { fetchProducts, submitCheckout } from './api.js';
+import {
+  fetchProducts,
+  submitCheckout,
+  fetchLeaderboard,
+  fetchLogs,
+  updateLogNote,
+  deleteLog,
+} from './api.js';
 import { Cart } from './cart.js';
 import {
   renderCategoryOptions,
@@ -6,18 +13,27 @@ import {
   renderCart,
   renderCatchRate,
   openCheckoutResultModal,
+  renderLeaderboard,
+  renderLogs,
+  openNoteDialog,
+  openConfirmDialog,
   showToast,
 } from './ui.js';
 
 const NICKNAME_KEY = 'payorsteal_nickname';
 const cart = new Cart();
 const productMap = new Map();
+const logMap = new Map();
 const knownCategories = new Set(['食品', '飲料', '日用', '3C']);
 
 let visibleProducts = [];
 const filters = { category: 'ALL', q: '', sort: '' };
 let searchTimer = null;
 let isSubmitting = false;
+
+let boardSort = 'stolen';
+const logFilters = { outcome: 'ALL', q: '' };
+let logSearchTimer = null;
 
 const els = {
   nicknameInput: document.getElementById('nickname-input'),
@@ -42,6 +58,23 @@ const els = {
     clearBtn: document.getElementById('clear-cart-btn'),
     payBtn: document.getElementById('btn-pay'),
     stealBtn: document.getElementById('btn-steal'),
+  },
+  board: {
+    topThiefEl: document.getElementById('stat-top-thief'),
+    topThiefSubEl: document.getElementById('stat-top-thief-sub'),
+    unluckiestEl: document.getElementById('stat-unluckiest'),
+    unluckiestSubEl: document.getElementById('stat-unluckiest-sub'),
+    totalLossEl: document.getElementById('stat-total-loss'),
+    totalLossSubEl: document.getElementById('stat-total-loss-sub'),
+    tbodyEl: document.getElementById('leaderboard-tbody'),
+    sortBtns: document.querySelectorAll('[data-board-sort]'),
+    refreshBtn: document.getElementById('btn-refresh-board'),
+  },
+  logs: {
+    searchInput: document.getElementById('log-search-input'),
+    outcomeSelect: document.getElementById('log-outcome-select'),
+    countEl: document.getElementById('log-count'),
+    tbodyEl: document.getElementById('logs-tbody'),
   },
 };
 
@@ -94,6 +127,37 @@ async function loadProducts({ fullSync = false, silentSync = false } = {}) {
   }
 }
 
+async function loadLeaderboard() {
+  try {
+    const data = await fetchLeaderboard(boardSort);
+    renderLeaderboard(els.board, data, boardSort);
+  } catch (err) {
+    els.board.tbodyEl.innerHTML =
+      '<tr><td colspan="7" class="empty-cell">通緝榜載入失敗</td></tr>';
+    showToast(err.message, 'error');
+  }
+}
+
+async function loadLogs() {
+  try {
+    const list = await fetchLogs(logFilters);
+    logMap.clear();
+    for (const log of list) {
+      logMap.set(log._id, log);
+    }
+    renderLogs(els.logs.tbodyEl, els.logs.countEl, list);
+  } catch (err) {
+    els.logs.countEl.textContent = '載入失敗';
+    els.logs.tbodyEl.innerHTML =
+      '<tr><td colspan="7" class="empty-cell">紀錄載入失敗</td></tr>';
+    showToast(err.message, 'error');
+  }
+}
+
+function loadLeaderboardPage() {
+  return Promise.all([loadLeaderboard(), loadLogs()]);
+}
+
 async function handleCheckout(action) {
   if (isSubmitting || cart.items.length === 0) return;
 
@@ -136,6 +200,10 @@ function switchTab(tabName) {
   Object.entries(els.views).forEach(([key, section]) => {
     section.classList.toggle('active', key === tabName);
   });
+
+  if (tabName === 'leaderboard') {
+    loadLeaderboardPage();
+  }
 }
 
 function bindEvents() {
@@ -150,7 +218,7 @@ function bindEvents() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // 搜尋、分類、排序
+  // 商店：搜尋、分類、排序
   els.searchInput.addEventListener('input', (e) => {
     filters.q = e.target.value;
     clearTimeout(searchTimer);
@@ -213,6 +281,82 @@ function bindEvents() {
   // 結帳：老實付錢 / 直接偷走
   els.cart.payBtn.addEventListener('click', () => handleCheckout('PAY'));
   els.cart.stealBtn.addEventListener('click', () => handleCheckout('STEAL'));
+
+  // 通緝榜：排序切換與重新整理
+  els.board.sortBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextSort = btn.dataset.boardSort;
+      if (nextSort === boardSort) return;
+      boardSort = nextSort;
+      els.board.sortBtns.forEach((b) =>
+        b.classList.toggle('active', b.dataset.boardSort === boardSort)
+      );
+      loadLeaderboard();
+    });
+  });
+
+  els.board.refreshBtn.addEventListener('click', async () => {
+    await loadLeaderboardPage();
+    showToast('已更新通緝榜與紀錄');
+  });
+
+  // 紀錄：搜尋與狀態篩選
+  els.logs.searchInput.addEventListener('input', (e) => {
+    logFilters.q = e.target.value;
+    clearTimeout(logSearchTimer);
+    logSearchTimer = setTimeout(() => loadLogs(), 250);
+  });
+
+  els.logs.outcomeSelect.addEventListener('change', (e) => {
+    logFilters.outcome = e.target.value;
+    loadLogs();
+  });
+
+  // 紀錄表格：編輯備註與銷案（事件委派）
+  els.logs.tbodyEl.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit-note-id]');
+    const deleteBtn = e.target.closest('[data-delete-log-id]');
+
+    if (editBtn) {
+      const log = logMap.get(editBtn.dataset.editNoteId);
+      if (!log) return;
+
+      openNoteDialog(els.modalRoot, {
+        nickname: log.nickname,
+        currentNote: log.note || '',
+        onSave: async (note) => {
+          try {
+            await updateLogNote(log._id, note);
+            showToast('已更新警衛備註', 'success');
+            await loadLogs();
+          } catch (err) {
+            showToast(err.message, 'error');
+            throw err;
+          }
+        },
+      });
+    } else if (deleteBtn) {
+      const log = logMap.get(deleteBtn.dataset.deleteLogId);
+      if (!log) return;
+
+      openConfirmDialog(els.modalRoot, {
+        title: '確認銷案（刪除紀錄）',
+        message: `確定要刪除「${log.nickname}」的這筆 ${log.outcome} 紀錄嗎？刪除後通緝榜統計也會同步更新，且無法復原。`,
+        confirmText: '確認銷案',
+        danger: true,
+        onConfirm: async () => {
+          try {
+            await deleteLog(log._id);
+            showToast('已成功銷案並更新統計', 'success');
+            await loadLeaderboardPage();
+          } catch (err) {
+            showToast(err.message, 'error');
+            throw err;
+          }
+        },
+      });
+    }
+  });
 }
 
 bindEvents();
