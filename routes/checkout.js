@@ -13,7 +13,7 @@ async function rollbackStock(productsCol, deducted) {
 
 router.post('/', requireAuth, async (req, res, next) => {
   try {
-    const { nickname, action, items } = req.body || {};
+    const { action, items } = req.body || {};
 
     if (action !== 'PAY' && action !== 'STEAL') {
       return res.status(400).json({ error: 'action必須是PAY或STEAL!' });
@@ -22,10 +22,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       return res.status(400).json({ error: '購物車不可為空!' });
     }
 
-    const cleanNickname =
-      typeof nickname === 'string' && nickname.trim()
-        ? nickname.trim().slice(0, 20)
-        : '匿名顧客';
+    const cleanNickname = req.user.username;
 
     const qtyMap = new Map();
     for (const item of items) {
