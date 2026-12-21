@@ -22,19 +22,10 @@
           商店 <span id="cart-badge" class="badge hidden">0</span>
         </button>
         <button type="button" class="tab-btn" data-tab="leaderboard">通緝榜</button>
-        <button type="button" class="tab-btn" data-tab="admin">店長後台</button>
+        <button type="button" id="tab-admin-btn" class="tab-btn hidden" data-tab="admin">店長後台</button>
       </nav>
 
-      <label class="nickname-box">
-        <span>顧客暱稱</span>
-        <input
-          id="nickname-input"
-          type="text"
-          maxlength="20"
-          placeholder="匿名顧客"
-          autocomplete="off"
-        />
-      </label>
+      <div id="auth-area" class="auth-area"></div>
     </div>
   </header>
 
