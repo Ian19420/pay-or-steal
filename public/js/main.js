@@ -1,9 +1,11 @@
-import { fetchProducts } from './api.js';
+import { fetchProducts, submitCheckout } from './api.js';
 import { Cart } from './cart.js';
 import {
   renderCategoryOptions,
   renderProducts,
   renderCart,
+  renderCatchRate,
+  openCheckoutResultModal,
   showToast,
 } from './ui.js';
 
@@ -15,6 +17,7 @@ const knownCategories = new Set(['食品', '飲料', '日用', '3C']);
 let visibleProducts = [];
 const filters = { category: 'ALL', q: '', sort: '' };
 let searchTimer = null;
+let isSubmitting = false;
 
 const els = {
   nicknameInput: document.getElementById('nickname-input'),
@@ -29,11 +32,13 @@ const els = {
   sortSelect: document.getElementById('sort-select'),
   productCount: document.getElementById('product-count'),
   productGrid: document.getElementById('product-grid'),
+  modalRoot: document.getElementById('modal-root'),
   cart: {
     itemsEl: document.getElementById('cart-items'),
     countEl: document.getElementById('cart-count-text'),
     badgeEl: document.getElementById('cart-badge'),
     subtotalEl: document.getElementById('cart-subtotal'),
+    catchRateSlot: document.getElementById('catch-rate-slot'),
     clearBtn: document.getElementById('clear-cart-btn'),
     payBtn: document.getElementById('btn-pay'),
     stealBtn: document.getElementById('btn-steal'),
@@ -44,9 +49,16 @@ function renderStoreView() {
   const summary = cart.getSummary(productMap);
   renderProducts(els.productGrid, els.productCount, visibleProducts, cart.getQtyMap());
   renderCart(els.cart, summary);
+  renderCatchRate(els.cart.catchRateSlot, summary);
+
+  if (isSubmitting) {
+    els.cart.clearBtn.disabled = true;
+    els.cart.payBtn.disabled = true;
+    els.cart.stealBtn.disabled = true;
+  }
 }
 
-async function loadProducts({ fullSync = false } = {}) {
+async function loadProducts({ fullSync = false, silentSync = false } = {}) {
   try {
     const query = fullSync ? {} : filters;
     const list = await fetchProducts(query);
@@ -58,10 +70,15 @@ async function loadProducts({ fullSync = false } = {}) {
         knownCategories.add(p.category);
       }
       renderCategoryOptions(els.categorySelect, [...knownCategories], filters.category);
-      if (cart.syncWithProducts(productMap)) {
+
+      const adjusted = cart.syncWithProducts(productMap);
+      if (adjusted && !silentSync) {
         showToast('部分購物車商品因庫存變動已自動調整', 'info');
       }
-      visibleProducts = list;
+
+      const hasFilter =
+        filters.category !== 'ALL' || filters.q.trim() !== '' || filters.sort !== '';
+      visibleProducts = hasFilter ? await fetchProducts(filters) : list;
     } else {
       for (const p of list) {
         productMap.set(p._id, p);
@@ -77,6 +94,41 @@ async function loadProducts({ fullSync = false } = {}) {
   }
 }
 
+async function handleCheckout(action) {
+  if (isSubmitting || cart.items.length === 0) return;
+
+  isSubmitting = true;
+  els.cart.clearBtn.disabled = true;
+  els.cart.payBtn.disabled = true;
+  els.cart.stealBtn.disabled = true;
+  els.cart.payBtn.textContent = action === 'PAY' ? '結帳中...' : '老實付錢';
+  els.cart.stealBtn.textContent = action === 'STEAL' ? '判定中...' : '直接偷走';
+
+  try {
+    const nickname = els.nicknameInput.value.trim().slice(0, 20) || '匿名顧客';
+    const items = cart.items.map((i) => ({ productId: i.productId, qty: i.qty }));
+
+    const result = await submitCheckout({ nickname, action, items });
+
+    cart.clear();
+    await loadProducts({ fullSync: true, silentSync: true });
+
+    openCheckoutResultModal(els.modalRoot, result, {
+      onViewLeaderboard: () => switchTab('leaderboard'),
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+    if (err.status === 409 || err.status === 404) {
+      await loadProducts({ fullSync: true, silentSync: true });
+    }
+  } finally {
+    isSubmitting = false;
+    els.cart.payBtn.textContent = '老實付錢';
+    els.cart.stealBtn.textContent = '直接偷走';
+    renderStoreView();
+  }
+}
+
 function switchTab(tabName) {
   els.tabBtns.forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabName);
@@ -87,18 +139,18 @@ function switchTab(tabName) {
 }
 
 function bindEvents() {
-  //暱稱持久化
+  // 暱稱持久化
   els.nicknameInput.value = localStorage.getItem(NICKNAME_KEY) || '';
   els.nicknameInput.addEventListener('input', (e) => {
     localStorage.setItem(NICKNAME_KEY, e.target.value.trim().slice(0, 20));
   });
 
-  //分頁切換
+  // 分頁切換
   els.tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  //搜尋、分類、排序
+  // 搜尋、分類、排序
   els.searchInput.addEventListener('input', (e) => {
     filters.q = e.target.value;
     clearTimeout(searchTimer);
@@ -115,8 +167,9 @@ function bindEvents() {
     loadProducts();
   });
 
-  //商品卡：加入購物車
+  // 商品卡：加入購物車（事件委派）
   els.productGrid.addEventListener('click', (e) => {
+    if (isSubmitting) return;
     const btn = e.target.closest('[data-add-id]');
     if (!btn) return;
     const product = productMap.get(btn.dataset.addId);
@@ -130,8 +183,9 @@ function bindEvents() {
     renderStoreView();
   });
 
-  //購物車：加減數量
+  // 購物車：加減數量
   els.cart.itemsEl.addEventListener('click', (e) => {
+    if (isSubmitting) return;
     const decBtn = e.target.closest('[data-dec-id]');
     const incBtn = e.target.closest('[data-inc-id]');
     if (decBtn) {
@@ -150,15 +204,15 @@ function bindEvents() {
   });
 
   els.cart.clearBtn.addEventListener('click', () => {
+    if (isSubmitting) return;
     cart.clear();
     renderStoreView();
     showToast('已清空購物車');
   });
 
-  // 結帳按鈕（PR #2 接上 POST /api/checkout）
-  const pendingCheckout = () => showToast('結帳 API 將於 PR #2 串接', 'info');
-  els.cart.payBtn.addEventListener('click', pendingCheckout);
-  els.cart.stealBtn.addEventListener('click', pendingCheckout);
+  // 結帳：老實付錢 / 直接偷走
+  els.cart.payBtn.addEventListener('click', () => handleCheckout('PAY'));
+  els.cart.stealBtn.addEventListener('click', () => handleCheckout('STEAL'));
 }
 
 bindEvents();
