@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pay or Steal｜良心商店模擬器</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🏪</span>
+        <div>
+          <h1>Pay or Steal</h1>
+          <p class="brand-sub">良心商店模擬器</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主導覽">
+        <button type="button" class="tab-btn active" data-tab="store">
+          商店 <span id="cart-badge" class="badge hidden">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="leaderboard">通緝榜</button>
+        <button type="button" class="tab-btn" data-tab="admin">店長後台</button>
+      </nav>
+
+      <label class="nickname-box">
+        <span>顧客暱稱</span>
+        <input
+          id="nickname-input"
+          type="text"
+          maxlength="20"
+          placeholder="匿名顧客"
+          autocomplete="off"
+        />
+      </label>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 商店頁 -->
+    <section id="view-store" class="view-section active">
+      <div class="store-layout">
+        <div class="catalog-area">
+          <div class="toolbar">
+            <input
+              id="search-input"
+              type="search"
+              placeholder="搜尋商品名稱..."
+              aria-label="搜尋商品名稱"
+            />
+            <select id="category-select" aria-label="篩選分類">
+              <option value="ALL">全部分類</option>
+            </select>
+            <select id="sort-select" aria-label="排序方式">
+              <option value="">最新上架</option>
+              <option value="price_asc">價格：低到高</option>
+              <option value="price_desc">價格：高到低</option>
+              <option value="risk_asc">風險：低到高</option>
+              <option value="risk_desc">風險：高到低</option>
+            </select>
+            <span id="product-count" class="count-label">載入中...</span>
+          </div>
+
+          <div id="product-grid" class="product-grid"></div>
+        </div>
+
+        <aside class="cart-panel" aria-label="購物車">
+          <div class="cart-header">
+            <h2>購物車 <small id="cart-count-text">(0 件)</small></h2>
+            <button type="button" id="clear-cart-btn" class="btn-ghost" disabled>清空</button>
+          </div>
+
+          <div id="cart-items" class="cart-items">
+            <p class="empty-hint">購物車是空的，挑幾樣商品吧。</p>
+          </div>
+
+          <div class="cart-footer">
+            <div class="summary-row">
+              <span>小計金額</span>
+              <strong id="cart-subtotal" class="subtotal">$0</strong>
+            </div>
+
+            <!-- PR #2：即時被抓率進度條 -->
+            <div id="catch-rate-slot"></div>
+
+            <div class="checkout-actions">
+              <button type="button" id="btn-pay" class="btn btn-pay" disabled>老實付錢</button>
+              <button type="button" id="btn-steal" class="btn btn-steal" disabled>直接偷走</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- PR #3 -->
+    <section id="view-leaderboard" class="view-section">
+      <div class="placeholder-card">
+        <h2>通緝榜與交易紀錄</h2>
+        <p>將於PR #3串接 <code>/api/logs</code> 與 Aggregation 排行。</p>
+      </div>
+    </section>
+
+    <!-- PR #4 -->
+    <section id="view-admin" class="view-section">
+      <div class="placeholder-card">
+        <h2>店長後台管理</h2>
+        <p>預計於於PR #4階段串接商品新增、補貨、編輯與下架。</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
