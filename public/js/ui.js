@@ -345,7 +345,7 @@ export function renderLeaderboard(elements, data, sortBy) {
     .join('');
 }
 
-export function renderLogs(tbodyEl, countEl, logs) {
+export function renderLogs(tbodyEl, countEl, logs, isAdmin = false) {
   countEl.textContent = `顯示 ${logs.length} 筆紀錄`;
 
   if (logs.length === 0) {
@@ -392,8 +392,12 @@ export function renderLogs(tbodyEl, countEl, logs) {
           </td>
           <td class="note-cell">${noteHtml}</td>
           <td class="action-cell nowrap">
-            <button type="button" class="btn-ghost btn-xs" data-edit-note-id="${id}">備註</button>
-            <button type="button" class="btn-ghost btn-xs btn-danger-ghost" data-delete-log-id="${id}">銷案</button>
+            ${
+              isAdmin
+                ? `<button type="button" class="btn-ghost btn-xs" data-edit-note-id="${id}">備註</button>
+                    <button type="button" class="btn-ghost btn-xs btn-danger-ghost" data-delete-log-id="${id}">銷案</button>`
+                : '<span class="muted-cell">僅限店長</span>'
+            }
           </td>
         </tr>
       `;
@@ -581,4 +585,148 @@ export function showToast(message, type = 'info') {
   setTimeout(() => {
     el.remove();
   }, 3000);
+}
+export function renderAuthArea(containerEl, user) {
+  if (!containerEl) return;
+  if (!user) {
+    containerEl.innerHTML = `
+      <button type="button" class="btn-ghost" data-auth-open="login">登入</button>
+      <button type="button" class="btn btn-primary btn-sm" data-auth-open="register">註冊</button>
+    `;
+    return;
+  }
+
+  const roleLabel = user.role === 'admin' ? '店長' : '顧客';
+  const roleCls = user.role === 'admin' ? 'role-admin' : 'role-user';
+  containerEl.innerHTML = `
+    <span class="user-pill">
+      <span class="role-badge ${roleCls}">${roleLabel}</span>
+      <strong>${escapeHtml(user.username)}</strong>
+    </span>
+    <button type="button" class="btn-ghost" data-auth-logout>登出</button>
+  `;
+}
+
+export function openAuthDialog(modalRoot, { initialMode = 'login', onSubmit }) {
+  let mode = initialMode === 'register' ? 'register' : 'login';
+
+  modalRoot.innerHTML = `
+    <dialog id="auth-dialog" class="app-dialog" aria-labelledby="auth-dialog-title">
+      <form id="auth-form" class="dialog-inner">
+        <div class="dialog-header">
+          <h2 id="auth-dialog-title">登入帳號</h2>
+          <div class="auth-tabs" role="tablist">
+            <button type="button" class="auth-tab" data-mode="login">登入</button>
+            <button type="button" class="auth-tab" data-mode="register">註冊新帳號</button>
+          </div>
+        </div>
+
+        <div class="dialog-body">
+          <div class="form-field">
+            <label class="field-label" for="auth-username">
+              <span>帳號（將顯示於通緝榜）</span>
+              <span class="field-hint">2–20 字</span>
+            </label>
+            <input
+              id="auth-username"
+              type="text"
+              class="form-input"
+              required
+              minlength="2"
+              maxlength="20"
+              autocomplete="username"
+              placeholder="請輸入帳號"
+            />
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="auth-password">
+              <span>密碼</span>
+              <span class="field-hint">至少 6 字</span>
+            </label>
+            <input
+              id="auth-password"
+              type="password"
+              class="form-input"
+              required
+              minlength="6"
+              maxlength="50"
+              autocomplete="current-password"
+              placeholder="請輸入密碼"
+            />
+          </div>
+
+          <p id="auth-error" class="form-error hidden" role="alert"></p>
+          <p id="auth-demo-hint" class="auth-demo-hint">
+            展示測試帳號：店長 <code>admin / admin123</code>｜顧客 <code>demo / user123</code>
+          </p>
+        </div>
+
+        <div class="result-actions">
+          <button type="button" class="btn btn-secondary" data-action="cancel">取消</button>
+          <button type="submit" id="auth-submit-btn" class="btn btn-primary">登入</button>
+        </div>
+      </form>
+    </dialog>
+  `;
+
+  const dialog = modalRoot.querySelector('#auth-dialog');
+  const form = dialog.querySelector('#auth-form');
+  const titleEl = dialog.querySelector('#auth-dialog-title');
+  const tabBtns = dialog.querySelectorAll('.auth-tab');
+  const usernameInput = dialog.querySelector('#auth-username');
+  const passwordInput = dialog.querySelector('#auth-password');
+  const errorEl = dialog.querySelector('#auth-error');
+  const hintEl = dialog.querySelector('#auth-demo-hint');
+  const cancelBtn = dialog.querySelector('[data-action="cancel"]');
+  const submitBtn = dialog.querySelector('#auth-submit-btn');
+
+  const syncMode = () => {
+    const isLogin = mode === 'login';
+    titleEl.textContent = isLogin ? '登入帳號' : '註冊新帳號';
+    submitBtn.textContent = isLogin ? '登入' : '註冊並登入';
+    passwordInput.autocomplete = isLogin ? 'current-password' : 'new-password';
+    hintEl.classList.toggle('hidden', !isLogin);
+    errorEl.classList.add('hidden');
+    tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  };
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      syncMode();
+    });
+  });
+
+  cancelBtn.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    modalRoot.innerHTML = '';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    submitBtn.disabled = true;
+    submitBtn.textContent = mode === 'login' ? '登入中...' : '註冊中...';
+
+    try {
+      await onSubmit(mode, {
+        username: usernameInput.value.trim(),
+        password: passwordInput.value,
+      });
+      dialog.close();
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.classList.remove('hidden');
+      submitBtn.disabled = false;
+      submitBtn.textContent = mode === 'login' ? '登入' : '註冊並登入';
+    }
+  });
+
+  syncMode();
+  dialog.showModal();
+  usernameInput.focus();
 }

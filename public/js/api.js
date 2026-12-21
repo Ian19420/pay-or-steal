@@ -1,8 +1,26 @@
+const TOKEN_KEY = 'payorsteal_token';
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY) || '';
+}
+
+export function setToken(token) {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
 export async function request(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+
+  const res = await fetch(url, { ...options, headers });
 
   const text = await res.text();
   let data = null;
@@ -22,6 +40,24 @@ export async function request(url, options = {}) {
   }
 
   return data;
+}
+
+export function register({ username, password }) {
+  return request('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function login({ username, password }) {
+  return request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function fetchMe() {
+  return request('/api/auth/me');
 }
 
 export function fetchProducts({ category = 'ALL', q = '', sort = '' } = {}) {
@@ -54,10 +90,10 @@ export function deleteProduct(id) {
   });
 }
 
-export function submitCheckout({ nickname, action, items }) {
+export function submitCheckout({ action, items }) {
   return request('/api/checkout', {
     method: 'POST',
-    body: JSON.stringify({ nickname, action, items }),
+    body: JSON.stringify({ action, items }),
   });
 }
 

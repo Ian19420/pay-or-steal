@@ -20,7 +20,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/products', productsRouter);
 app.use('/api/checkout', checkoutRouter);
 app.use('/api/logs', logsRouter);
-
+app.use('/api/auth', require('./routes/auth'));
 app.use('/api', (req, res) => {
   res.status(404).json({ error: '找不到對應的API路徑' });
 });

@@ -1,4 +1,9 @@
 import {
+  getToken,
+  setToken,
+  register,
+  login,
+  fetchMe,
   fetchProducts,
   createProduct,
   updateProduct,
@@ -23,16 +28,21 @@ import {
   renderAdminProducts,
   openNoteDialog,
   openConfirmDialog,
+  renderAuthArea,
+  openAuthDialog,
   showToast,
 } from './ui.js';
 
-const NICKNAME_KEY = 'payorsteal_nickname';
 const DEFAULT_CATEGORIES = ['食品', '飲料', '日用', '3C'];
 
 const cart = new Cart();
 const productMap = new Map();
 const logMap = new Map();
 const knownCategories = new Set(DEFAULT_CATEGORIES);
+
+let currentUser = null;
+let currentLogs = [];
+const isAdmin = () => Boolean(currentUser && currentUser.role === 'admin');
 
 let allProducts = [];
 let visibleProducts = [];
@@ -48,7 +58,8 @@ let editingProductId = null;
 let isAdminSubmitting = false;
 
 const els = {
-  nicknameInput: document.getElementById('nickname-input'),
+  authArea: document.getElementById('auth-area'),
+  adminTabBtn: document.getElementById('tab-admin-btn'),
   tabBtns: document.querySelectorAll('.tab-btn'),
   views: {
     store: document.getElementById('view-store'),
@@ -120,6 +131,55 @@ function setCartDrawerOpen(open) {
   els.cart.panelEl.classList.toggle('open', open);
   els.cart.backdropEl.classList.toggle('open', open);
   document.body.classList.toggle('drawer-open', open);
+}
+
+function applyAuthUI() {
+  renderAuthArea(els.authArea, currentUser);
+  els.adminTabBtn.classList.toggle('hidden', !isAdmin());
+
+  if (!isAdmin() && els.views.admin.classList.contains('active')) {
+    switchTab('store');
+  }
+  if (currentLogs.length > 0 || els.views.leaderboard.classList.contains('active')) {
+    renderLogs(els.logs.tbodyEl, els.logs.countEl, currentLogs, isAdmin());
+  }
+}
+
+function openAuth(initialMode = 'login') {
+  openAuthDialog(els.modalRoot, {
+    initialMode,
+    onSubmit: async (mode, credentials) => {
+      const data = mode === 'register' ? await register(credentials) : await login(credentials);
+      setToken(data.token);
+      currentUser = data.user;
+      applyAuthUI();
+      showToast(
+        `${mode === 'register' ? '註冊成功' : '歡迎回來'}，${currentUser.username}！`,
+        'success'
+      );
+    },
+  });
+}
+
+function handleLogout() {
+  setToken('');
+  currentUser = null;
+  resetAdminForm();
+  applyAuthUI();
+  showToast('已登出帳號');
+}
+
+async function initAuth() {
+  if (getToken()) {
+    try {
+      const data = await fetchMe();
+      currentUser = data.user;
+    } catch {
+      setToken('');
+      currentUser = null;
+    }
+  }
+  applyAuthUI();
 }
 
 function renderStoreView() {
@@ -254,11 +314,12 @@ async function loadLeaderboard() {
 async function loadLogs() {
   try {
     const list = await fetchLogs(logFilters);
+    currentLogs = list;
     logMap.clear();
     for (const log of list) {
       logMap.set(log._id, log);
     }
-    renderLogs(els.logs.tbodyEl, els.logs.countEl, list);
+    renderLogs(els.logs.tbodyEl, els.logs.countEl, list, isAdmin());
   } catch (err) {
     els.logs.countEl.textContent = '載入失敗';
     els.logs.tbodyEl.innerHTML =
@@ -274,6 +335,12 @@ function loadLeaderboardPage() {
 async function handleCheckout(action) {
   if (isSubmitting || cart.items.length === 0) return;
 
+  if (!currentUser) {
+    showToast('請先登入或註冊後再結帳', 'info');
+    openAuth('login');
+    return;
+  }
+
   isSubmitting = true;
   els.cart.clearBtn.disabled = true;
   els.cart.payBtn.disabled = true;
@@ -282,10 +349,8 @@ async function handleCheckout(action) {
   els.cart.stealBtn.textContent = action === 'STEAL' ? '判定中...' : '直接偷走';
 
   try {
-    const nickname = els.nicknameInput.value.trim().slice(0, 20) || '匿名顧客';
     const items = cart.items.map((i) => ({ productId: i.productId, qty: i.qty }));
-
-    const result = await submitCheckout({ nickname, action, items });
+    const result = await submitCheckout({ action, items });
 
     cart.clear();
     setCartDrawerOpen(false);
@@ -296,7 +361,11 @@ async function handleCheckout(action) {
     });
   } catch (err) {
     showToast(err.message, 'error');
-    if (err.status === 409 || err.status === 404) {
+    if (err.status === 401) {
+      setToken('');
+      currentUser = null;
+      applyAuthUI();
+    } else if (err.status === 409 || err.status === 404) {
       await loadProducts({ fullSync: true, silentSync: true });
     }
   } finally {
@@ -309,7 +378,7 @@ async function handleCheckout(action) {
 
 async function handleAdminFormSubmit(e) {
   e.preventDefault();
-  if (isAdminSubmitting) return;
+  if (isAdminSubmitting || !isAdmin()) return;
 
   setAdminFormError('');
 
@@ -364,6 +433,11 @@ async function handleAdminFormSubmit(e) {
   } catch (err) {
     setAdminFormError(err.message);
     showToast(err.message, 'error');
+    if (err.status === 401) {
+      setToken('');
+      currentUser = null;
+      applyAuthUI();
+    }
   } finally {
     isAdminSubmitting = false;
     els.admin.submitBtn.disabled = false;
@@ -372,6 +446,11 @@ async function handleAdminFormSubmit(e) {
 }
 
 function switchTab(tabName) {
+  if (tabName === 'admin' && !isAdmin()) {
+    showToast('此頁面僅限店長（admin）存取', 'error');
+    return;
+  }
+
   setCartDrawerOpen(false);
   els.tabBtns.forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabName);
@@ -388,10 +467,15 @@ function switchTab(tabName) {
 }
 
 function bindEvents() {
-  // 暱稱持久化
-  els.nicknameInput.value = localStorage.getItem(NICKNAME_KEY) || '';
-  els.nicknameInput.addEventListener('input', (e) => {
-    localStorage.setItem(NICKNAME_KEY, e.target.value.trim().slice(0, 20));
+  // 登入 / 註冊 / 登出
+  els.authArea.addEventListener('click', (e) => {
+    const openBtn = e.target.closest('[data-auth-open]');
+    const logoutBtn = e.target.closest('[data-auth-logout]');
+    if (openBtn) {
+      openAuth(openBtn.dataset.authOpen);
+    } else if (logoutBtn) {
+      handleLogout();
+    }
   });
 
   // 分頁切換
@@ -430,7 +514,7 @@ function bindEvents() {
     loadProducts();
   });
 
-  // 商品卡：加入購物車
+  // 商品卡：加入購物車（事件委派）
   els.productGrid.addEventListener('click', (e) => {
     if (isSubmitting) return;
     const btn = e.target.closest('[data-add-id]');
@@ -495,6 +579,7 @@ function bindEvents() {
     showToast('已更新通緝榜與紀錄');
   });
 
+  // 紀錄：搜尋與狀態篩選
   els.logs.searchInput.addEventListener('input', (e) => {
     logFilters.q = e.target.value;
     clearTimeout(logSearchTimer);
@@ -506,7 +591,9 @@ function bindEvents() {
     loadLogs();
   });
 
+  // 紀錄表格：編輯備註與銷案（事件委派）
   els.logs.tbodyEl.addEventListener('click', (e) => {
+    if (!isAdmin()) return;
     const editBtn = e.target.closest('[data-edit-note-id]');
     const deleteBtn = e.target.closest('[data-delete-log-id]');
 
@@ -524,6 +611,11 @@ function bindEvents() {
             await loadLogs();
           } catch (err) {
             showToast(err.message, 'error');
+            if (err.status === 401) {
+              setToken('');
+              currentUser = null;
+              applyAuthUI();
+            }
             throw err;
           }
         },
@@ -544,6 +636,11 @@ function bindEvents() {
             await loadLeaderboardPage();
           } catch (err) {
             showToast(err.message, 'error');
+            if (err.status === 401) {
+              setToken('');
+              currentUser = null;
+              applyAuthUI();
+            }
             throw err;
           }
         },
@@ -551,7 +648,7 @@ function bindEvents() {
     }
   });
 
-  // 店長後台
+  // 店長後台：表單與 Emoji 快選
   els.admin.form.addEventListener('submit', handleAdminFormSubmit);
   els.admin.riskInput.addEventListener('input', syncRiskPreview);
   els.admin.cancelEditBtn.addEventListener('click', resetAdminForm);
@@ -568,7 +665,9 @@ function bindEvents() {
     showToast('已重新載入商品清單');
   });
 
+  // 店長後台：補貨、編輯、下架（事件委派）
   els.admin.tbodyEl.addEventListener('click', async (e) => {
+    if (!isAdmin()) return;
     const restockBtn = e.target.closest('[data-restock-id]');
     const editBtn = e.target.closest('[data-edit-product-id]');
     const deleteBtn = e.target.closest('[data-delete-product-id]');
@@ -588,6 +687,11 @@ function bindEvents() {
         await loadProducts({ fullSync: true, silentSync: true });
       } catch (err) {
         showToast(err.message, 'error');
+        if (err.status === 401) {
+          setToken('');
+          currentUser = null;
+          applyAuthUI();
+        }
         restockBtn.disabled = false;
       }
     } else if (editBtn) {
@@ -612,6 +716,11 @@ function bindEvents() {
             await loadProducts({ fullSync: true, silentSync: true });
           } catch (err) {
             showToast(err.message, 'error');
+            if (err.status === 401) {
+              setToken('');
+              currentUser = null;
+              applyAuthUI();
+            }
             throw err;
           }
         },
@@ -622,4 +731,5 @@ function bindEvents() {
 
 bindEvents();
 syncRiskPreview();
+initAuth();
 loadProducts({ fullSync: true });
