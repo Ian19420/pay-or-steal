@@ -82,7 +82,6 @@
               <strong id="cart-subtotal" class="subtotal">$0</strong>
             </div>
 
-            <!-- PR #2：即時被抓率進度條 -->
             <div id="catch-rate-slot"></div>
 
             <div class="checkout-actions">
@@ -94,19 +93,116 @@
       </div>
     </section>
 
-    <!-- PR #3 -->
+    <!-- 通緝榜與交易紀錄頁（PR #3） -->
     <section id="view-leaderboard" class="view-section">
-      <div class="placeholder-card">
-        <h2>通緝榜與交易紀錄</h2>
-        <p>將於PR #3串接 <code>/api/logs</code> 與 Aggregation 排行。</p>
+      <div class="stack-lg">
+        <!-- 統計卡片 -->
+        <div class="stats-grid">
+          <article class="stat-card stat-amber">
+            <span class="stat-label">🕶️ 最狂大盜</span>
+            <strong id="stat-top-thief" class="stat-value">載入中...</strong>
+            <span id="stat-top-thief-sub" class="stat-sub">-</span>
+          </article>
+          <article class="stat-card stat-red">
+            <span class="stat-label">🚨 最倒楣慣犯</span>
+            <strong id="stat-unluckiest" class="stat-value">載入中...</strong>
+            <span id="stat-unluckiest-sub" class="stat-sub">-</span>
+          </article>
+          <article class="stat-card stat-blue">
+            <span class="stat-label">💸 商店累計損失</span>
+            <strong id="stat-total-loss" class="stat-value">$0</strong>
+            <span id="stat-total-loss-sub" class="stat-sub">僅計算偷竊得手金額</span>
+          </article>
+        </div>
+
+        <!-- 通緝榜 -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>即時通緝榜</h2>
+              <p class="panel-sub">由後端 MongoDB Aggregation Pipeline 即時彙整</p>
+            </div>
+            <div class="panel-controls">
+              <div class="sort-toggle" role="group" aria-label="排行榜排序方式">
+                <button type="button" class="toggle-btn active" data-board-sort="stolen">依得手總額</button>
+                <button type="button" class="toggle-btn" data-board-sort="caught">依被捕次數</button>
+              </div>
+              <button type="button" id="btn-refresh-board" class="btn-ghost">重新整理</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>顧客暱稱</th>
+                  <th>得手次數 / 總額</th>
+                  <th>被捕次數 / 罰款</th>
+                  <th>誠實付款</th>
+                  <th>總光顧</th>
+                  <th>最後活動</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-tbody">
+                <tr><td colspan="7" class="empty-cell">載入中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 交易與案底紀錄 -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>交易與案底紀錄</h2>
+              <p class="panel-sub">顯示最新 30 筆紀錄，可填寫警衛備註或繳保釋金銷案</p>
+            </div>
+            <span id="log-count" class="count-label">載入中...</span>
+          </div>
+
+          <div class="toolbar">
+            <input
+              id="log-search-input"
+              type="search"
+              placeholder="搜尋顧客暱稱..."
+              aria-label="搜尋顧客暱稱"
+            />
+            <select id="log-outcome-select" aria-label="篩選結算結果">
+              <option value="ALL">全部狀態</option>
+              <option value="PAID">誠實付款 (PAID)</option>
+              <option value="STOLEN">偷竊得手 (STOLEN)</option>
+              <option value="CAUGHT">當場被捕 (CAUGHT)</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>時間</th>
+                  <th>顧客暱稱</th>
+                  <th>結果</th>
+                  <th>商品明細</th>
+                  <th>小計 / 實付或罰款</th>
+                  <th>警衛備註</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="logs-tbody">
+                <tr><td colspan="7" class="empty-cell">載入中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- PR #4 -->
+    <!-- 預留給 PR #4 -->
     <section id="view-admin" class="view-section">
       <div class="placeholder-card">
         <h2>店長後台管理</h2>
-        <p>預計於於PR #4階段串接商品新增、補貨、編輯與下架。</p>
+        <p>將於下一階段（PR #4）串接商品新增、補貨、編輯與下架。</p>
       </div>
     </section>
   </main>

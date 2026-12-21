@@ -40,3 +40,30 @@ export function submitCheckout({ nickname, action, items }) {
     body: JSON.stringify({ nickname, action, items }),
   });
 }
+
+export function fetchLeaderboard(by = 'stolen') {
+  const params = new URLSearchParams({ by: by === 'caught' ? 'caught' : 'stolen' });
+  return request(`/api/logs/leaderboard?${params.toString()}`);
+}
+
+export function fetchLogs({ outcome = 'ALL', q = '' } = {}) {
+  const params = new URLSearchParams();
+  if (['PAID', 'STOLEN', 'CAUGHT'].includes(outcome)) params.set('outcome', outcome);
+  if (q && q.trim()) params.set('q', q.trim());
+
+  const query = params.toString();
+  return request(`/api/logs${query ? `?${query}` : ''}`);
+}
+
+export function updateLogNote(id, note) {
+  return request(`/api/logs/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ note }),
+  });
+}
+
+export function deleteLog(id) {
+  return request(`/api/logs/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}

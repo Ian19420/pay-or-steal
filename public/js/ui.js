@@ -11,6 +11,19 @@ export function formatMoney(amount) {
   return `$${Number(amount || 0).toLocaleString('en-US')}`;
 }
 
+export function formatTime(isoString) {
+  if (!isoString) return '-';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString('zh-TW', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
 export function getRiskClass(risk) {
   if (risk < 0.35) return 'risk-low';
   if (risk < 0.65) return 'risk-mid';
@@ -248,13 +261,251 @@ export function openCheckoutResultModal(modalRoot, payload, { onViewLeaderboard 
     if (typeof onViewLeaderboard === 'function') onViewLeaderboard();
   });
 
-  // 點擊遮罩背景關閉
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) dialog.close();
   });
 
   dialog.addEventListener('close', () => {
     modalRoot.innerHTML = '';
+  });
+
+  dialog.showModal();
+}
+
+export function renderLeaderboard(elements, data, sortBy) {
+  const {
+    topThiefEl,
+    topThiefSubEl,
+    unluckiestEl,
+    unluckiestSubEl,
+    totalLossEl,
+    totalLossSubEl,
+    tbodyEl,
+  } = elements;
+
+  const { summary = {}, leaderboard = [] } = data || {};
+  const { totalLoss = 0, topThief = null, unluckiest = null } = summary;
+
+  if (topThief) {
+    topThiefEl.textContent = topThief.nickname;
+    topThiefSubEl.textContent = `得手 ${formatMoney(topThief.stolenTotal)}（${topThief.stolenCount} 次）`;
+  } else {
+    topThiefEl.textContent = '尚無大盜';
+    topThiefSubEl.textContent = '目前無人偷竊得手';
+  }
+
+  if (unluckiest) {
+    unluckiestEl.textContent = unluckiest.nickname;
+    unluckiestSubEl.textContent = `被捕 ${unluckiest.caughtCount} 次（罰款 ${formatMoney(unluckiest.fineTotal)}）`;
+  } else {
+    unluckiestEl.textContent = '尚無案底';
+    unluckiestSubEl.textContent = '目前無人當場被捕';
+  }
+
+  totalLossEl.textContent = formatMoney(totalLoss);
+  totalLossSubEl.textContent = `共統計 ${leaderboard.length} 位顧客`;
+
+  if (leaderboard.length === 0) {
+    tbodyEl.innerHTML = '<tr><td colspan="7" class="empty-cell">目前沒有任何交易紀錄。</td></tr>';
+    return;
+  }
+
+  const medals = ['🥇', '🥈', '🥉'];
+  tbodyEl.innerHTML = leaderboard
+    .map((p, idx) => {
+      const rankLabel = idx < 3 ? `<span class="rank-medal">${medals[idx]}</span>` : `#${idx + 1}`;
+      const stolenCls = sortBy === 'stolen' ? 'metric-active amber-text' : '';
+      const caughtCls = sortBy === 'caught' ? 'metric-active red-text' : '';
+
+      return `
+        <tr>
+          <td class="rank-cell">${rankLabel}</td>
+          <td><strong>${escapeHtml(p.nickname)}</strong></td>
+          <td class="${stolenCls}">${p.stolenCount} 次 / <strong>${formatMoney(p.stolenTotal)}</strong></td>
+          <td class="${caughtCls}">${p.caughtCount} 次 / <strong>${formatMoney(p.fineTotal)}</strong></td>
+          <td class="green-text">${formatMoney(p.paidTotal)}</td>
+          <td>${p.attempts} 次</td>
+          <td class="muted-cell">${formatTime(p.lastActive)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+export function renderLogs(tbodyEl, countEl, logs) {
+  countEl.textContent = `顯示 ${logs.length} 筆紀錄`;
+
+  if (logs.length === 0) {
+    tbodyEl.innerHTML = '<tr><td colspan="7" class="empty-cell">找不到符合條件的紀錄。</td></tr>';
+    return;
+  }
+
+  const badgeMap = {
+    PAID: { text: '誠實付款', cls: 'badge-paid' },
+    STOLEN: { text: '偷竊得手', cls: 'badge-stolen' },
+    CAUGHT: { text: '當場被捕', cls: 'badge-caught' },
+  };
+
+  tbodyEl.innerHTML = logs
+    .map((log) => {
+      const id = escapeHtml(log._id);
+      const badge = badgeMap[log.outcome] || { text: log.outcome, cls: '' };
+      const itemsText = (log.items || [])
+        .map((i) => `${escapeHtml(i.name)} ×${i.qty}`)
+        .join('、');
+
+      let detailLine = '';
+      if (log.outcome === 'PAID') {
+        detailLine = `<span class="green-text">實付 ${formatMoney(log.paidAmount)}</span>`;
+      } else if (log.outcome === 'STOLEN') {
+        detailLine = `<span class="amber-text">實付 $0（風險 ${Math.round((log.catchRate || 0) * 100)}%）</span>`;
+      } else if (log.outcome === 'CAUGHT') {
+        detailLine = `<span class="red-text">罰款 ${formatMoney(log.fineAmount)}（風險 ${Math.round((log.catchRate || 0) * 100)}%）</span>`;
+      }
+
+      const noteHtml = log.note
+        ? `<span class="note-text">${escapeHtml(log.note)}</span>`
+        : '<span class="note-empty">無備註</span>';
+
+      return `
+        <tr>
+          <td class="muted-cell nowrap">${formatTime(log.createdAt)}</td>
+          <td class="nowrap"><strong>${escapeHtml(log.nickname)}</strong></td>
+          <td class="nowrap"><span class="outcome-badge ${badge.cls}">${badge.text}</span></td>
+          <td class="items-cell">${itemsText || '-'}</td>
+          <td class="nowrap">
+            <div>小計 ${formatMoney(log.subtotal)}</div>
+            <div class="sub-line">${detailLine}</div>
+          </td>
+          <td class="note-cell">${noteHtml}</td>
+          <td class="action-cell nowrap">
+            <button type="button" class="btn-ghost btn-xs" data-edit-note-id="${id}">備註</button>
+            <button type="button" class="btn-ghost btn-xs btn-danger-ghost" data-delete-log-id="${id}">銷案</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+export function openNoteDialog(modalRoot, { nickname, currentNote = '', onSave }) {
+  modalRoot.innerHTML = `
+    <dialog id="note-dialog" class="app-dialog" aria-labelledby="note-dialog-title">
+      <form id="note-form" class="dialog-inner">
+        <div class="dialog-header">
+          <h2 id="note-dialog-title">編輯警衛備註</h2>
+          <p class="dialog-sub">顧客：${escapeHtml(nickname)}</p>
+        </div>
+
+        <div class="dialog-body">
+          <label class="field-label" for="note-textarea">
+            <span>備註內容（留空可清除）</span>
+            <span id="note-char-count" class="char-count">0 / 100</span>
+          </label>
+          <textarea
+            id="note-textarea"
+            class="field-textarea"
+            rows="3"
+            maxlength="100"
+            placeholder="例如：累犯、監視器死角、已繳交罰款..."
+          ></textarea>
+        </div>
+
+        <div class="result-actions">
+          <button type="button" class="btn btn-secondary" data-action="cancel">取消</button>
+          <button type="submit" class="btn btn-primary" data-action="save">儲存備註</button>
+        </div>
+      </form>
+    </dialog>
+  `;
+
+  const dialog = modalRoot.querySelector('#note-dialog');
+  const form = dialog.querySelector('#note-form');
+  const textarea = dialog.querySelector('#note-textarea');
+  const countEl = dialog.querySelector('#note-char-count');
+  const cancelBtn = dialog.querySelector('[data-action="cancel"]');
+  const saveBtn = dialog.querySelector('[data-action="save"]');
+
+  textarea.value = currentNote;
+  const syncCount = () => {
+    countEl.textContent = `${textarea.value.length} / 100`;
+  };
+  syncCount();
+  textarea.addEventListener('input', syncCount);
+
+  cancelBtn.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    modalRoot.innerHTML = '';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    saveBtn.disabled = true;
+    saveBtn.textContent = '儲存中...';
+    try {
+      await onSave(textarea.value.trim());
+      dialog.close();
+    } catch {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '儲存備註';
+    }
+  });
+
+  dialog.showModal();
+  textarea.focus();
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+}
+
+export function openConfirmDialog(
+  modalRoot,
+  { title, message, confirmText = '確認', danger = false, onConfirm }
+) {
+  modalRoot.innerHTML = `
+    <dialog id="confirm-dialog" class="app-dialog" aria-labelledby="confirm-dialog-title">
+      <div class="dialog-inner">
+        <div class="dialog-header">
+          <h2 id="confirm-dialog-title">${escapeHtml(title)}</h2>
+        </div>
+        <div class="dialog-body">
+          <p class="confirm-message">${escapeHtml(message)}</p>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="btn btn-secondary" data-action="cancel">取消</button>
+          <button
+            type="button"
+            class="btn ${danger ? 'btn-danger' : 'btn-primary'}"
+            data-action="confirm"
+          >${escapeHtml(confirmText)}</button>
+        </div>
+      </div>
+    </dialog>
+  `;
+
+  const dialog = modalRoot.querySelector('#confirm-dialog');
+  const cancelBtn = dialog.querySelector('[data-action="cancel"]');
+  const confirmBtn = dialog.querySelector('[data-action="confirm"]');
+
+  cancelBtn.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    modalRoot.innerHTML = '';
+  });
+
+  confirmBtn.addEventListener('click', async () => {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = '處理中...';
+    try {
+      await onConfirm();
+      dialog.close();
+    } catch {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = confirmText;
+    }
   });
 
   dialog.showModal();
